@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GlobeNav Pro — 3D Globe & Live Sync</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <!-- MapLibre GL JS v4 for True 3D WebGL Globe -->
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+</head>
+<body class="theme-dark">
+
+  <!-- Full-Screen 3D Globe -->
+  <div id="map"></div>
+
+  <!-- Minimal Floating Top Search Bar -->
+  <header class="floating-header">
+    <div class="search-pill">
+      <button id="drawerToggleBtn" class="icon-btn" title="Menu">☰</button>
+      <input type="text" id="searchInput" placeholder="Search places, coords, or ask AI..." />
+      <button id="searchBtn" class="icon-btn" title="Search">🔍</button>
+      <button id="voiceBtn" class="icon-btn" title="Voice Search">🎙️</button>
+    </div>
+
+    <div class="pill-scroller">
+      <button class="chip" data-filter="fuel">⛽ Fuel / EV</button>
+      <button class="chip" data-filter="food">🍔 Food</button>
+      <button class="chip" data-filter="parking">🅿️ Parking</button>
+      <button class="chip" data-filter="hospital">🏥 Emergency</button>
+      <button class="chip" id="btQuickBtn">📶 Bluetooth: Off</button>
+      <button class="chip" id="incognitoBtn">🕵️ Incognito</button>
+      <button class="chip" id="themeBtn">🌗 Theme</button>
+    </div>
+  </header>
+
+  <!-- Clean Turn-by-Turn & Lane Guidance Banner -->
+  <section id="navHud" class="nav-hud hidden">
+    <div class="turn-row">
+      <div class="turn-badge" id="turnIcon">↱</div>
+      <div class="turn-details">
+        <div class="turn-dist" id="turnDist">450 m</div>
+        <div class="turn-street" id="turnStreet">Take Flyover (Upper Deck) toward Ring Rd</div>
+        <div class="sub-cue" id="flyoverBadge">🛣️ Upper Deck • 🚦 Signal: 18s Green</div>
+      </div>
+      <div class="speed-ring" id="speedBox">
+        <span id="currSpeed">54</span>
+        <small>60</small>
+      </div>
+    </div>
+    <div class="lane-strip">
+      <span class="lane">↰</span>
+      <span class="lane active">↑</span>
+      <span class="lane active">↱</span>
+      <span class="lane">↱</span>
+    </div>
+    <div class="eta-strip">
+      <span id="etaText">18 min • 12.4 km</span>
+      <span id="costText">₹115 Fuel • ₹45 Toll</span>
+      <button id="stopNavBtn" class="btn-end">End</button>
+    </div>
+  </section>
+
+  <!-- Clean Docked / Collapsible Bottom-Left Sheet -->
+  <aside class="glass-sheet" id="sidePanel">
+    <nav class="nav-tabs">
+      <button class="tab active" data-tab="route">🧭 Route</button>
+      <button class="tab" data-tab="connect">📡 Connect</button>
+      <button class="tab" data-tab="layers">🌍 3D & Map</button>
+      <button class="tab" data-tab="tools">🛠️ Tools</button>
+    </nav>
+
+    <!-- TAB 1: Clean Multi-Stop & Vehicle Routing -->
+    <div class="tab-pane active" id="tab-route">
+      <div class="segmented-control">
+        <button class="mode-btn active" data-mode="car">🚗 Car</button>
+        <button class="mode-btn" data-mode="ev">⚡ EV</button>
+        <button class="mode-btn" data-mode="bike">🏍️ 2W</button>
+        <button class="mode-btn" data-mode="walk">🚶 Walk</button>
+        <button class="mode-btn" data-mode="transit">🚇 Transit</button>
+      </div>
+
+      <div class="input-stack">
+        <input type="text" id="startInput" value="Connaught Place, New Delhi" placeholder="Start location" />
+        <input type="text" id="stopInput" placeholder="+ Add stop (optional)" />
+        <input type="text" id="endInput" value="India Gate, New Delhi" placeholder="Where to?" />
+      </div>
+
+      <div class="action-row">
+        <select id="routePref">
+          <option value="fastest">Fastest (Live Traffic)</option>
+          <option value="shortest">Shortest</option>
+          <option value="scenic">Scenic</option>
+          <option value="tollfree">Toll-Free</option>
+        </select>
+        <button id="calcRouteBtn" class="btn-primary">Go</button>
+      </div>
+
+      <details class="clean-accordion">
+        <summary>Route Options, Avoidances & Cost Estimator</summary>
+        <div class="accordion-body">
+          <div class="check-grid">
+            <label><input type="checkbox" id="avoidTolls" /> No Tolls</label>
+            <label><input type="checkbox" id="avoidHighways" /> No Highways</label>
+            <label><input type="checkbox" id="avoidFerries" /> No Ferries</label>
+            <label><input type="checkbox" id="avoidLeft" /> Safe Lefts</label>
+          </div>
+          <div class="cost-row">
+            <span>Mileage (km/L):</span>
+            <input type="number" id="mileageInput" value="15" />
+          </div>
+          <p id="tripBreakdown" class="muted-text">Distance: -- | Est. Cost: --</p>
+        </div>
+      </details>
+    </div>
+
+    <!-- TAB 2: Bluetooth Hardware & Consent-Based Phone Tracking -->
+    <div class="tab-pane" id="tab-connect">
+      <div class="card-block">
+        <div class="card-header">
+          <strong>📶 Web Bluetooth (Car / OBD2 / GPS)</strong>
+          <span id="btStatusBadge" class="badge-off">Disconnected</span>
+        </div>
+        <p class="muted-text">Pair nearby Bluetooth car audio, OBD2 speed sensor, or BLE tracker tag.</p>
+        <button id="btConnectBtn" class="btn-secondary">Scan & Pair Bluetooth Device</button>
+        <p id="btDeviceInfo" class="muted-text"></p>
+      </div>
+
+      <div class="card-block">
+        <div class="card-header">
+          <strong>📍 Consent-Based Phone & Family Locator</strong>
+          <span class="badge-live">Live Sync</span>
+        </div>
+        <p class="muted-text">Share your 6-digit Pairing Code or enter a trusted contact's code to view their live pin on the 3D globe.</p>
+        <div class="code-box">
+          <span>Your Code: <strong id="myPairCode">DEL-849</strong></span>
+          <button id="copyCodeBtn" class="btn-mini">Copy</button>
+        </div>
+        <div class="action-row">
+          <input type="text" id="friendCodeInput" placeholder="Enter friend's code (e.g. MUM-402)" />
+          <button id="trackFriendBtn" class="btn-primary">Track</button>
+        </div>
+        <div id="trackedPhonesList" class="tracked-list"></div>
+      </div>
+    </div>
+
+    <!-- TAB 3: 3D Globe, Environment, Street View & AR -->
+    <div class="tab-pane" id="tab-layers">
+      <div class="action-row">
+        <button id="toggleGlobeBtn" class="btn-secondary">🌍 3D Globe / Flat</button>
+        <button id="pitch3dBtn" class="btn-secondary">🏙️ 3D Tilt</button>
+      </div>
+      <div class="check-grid">
+        <label><input type="checkbox" id="layerTraffic" checked /> Live Traffic</label>
+        <label><input type="checkbox" id="layerWeather" /> Weather</label>
+        <label><input type="checkbox" id="layerAqi" /> AQI Layer</label>
+        <label><input type="checkbox" id="layerIndoor" /> Indoor Maps</label>
+        <label><input type="checkbox" id="layerAccess" /> Step-Free Access</label>
+      </div>
+      <div id="envWidget" class="card-block">
+        <strong>New Delhi Environment</strong><br/>
+        <span class="muted-text">🌡️ 21°C Clear • 😷 AQI 142 • 💨 9 km/h</span>
+      </div>
+      <div class="action-row">
+        <button id="streetViewBtn" class="btn-secondary">📷 Street View</button>
+        <button id="arWalkBtn" class="btn-secondary">📱 AR Walk</button>
+      </div>
+    </div>
+
+    <!-- TAB 4: Safety Alerts, Offline, Parking & Utilities -->
+    <div class="tab-pane" id="tab-tools">
+      <div class="action-row">
+        <button id="saveParkBtn" class="btn-secondary">🅿️ Save Parked Car</button>
+        <button id="reportHazardBtn" class="btn-warning">⚠️ Report Hazard</button>
+      </div>
+      <p id="parkedStatus" class="muted-text">No parked car pinned.</p>
+
+      <div class="action-row">
+        <button id="measureBtn" class="btn-secondary">📏 Measure Dist</button>
+        <button id="gpxBtn" class="btn-secondary">🥾 Export GPX</button>
+      </div>
+      <p id="measureOutput" class="muted-text">Tap Measure, then click points on globe.</p>
+
+      <div class="action-row">
+        <button id="offlineDownloadBtn" class="btn-secondary">📥 Offline Map</button>
+        <button id="driveModeBtn" class="btn-secondary">🚗 Drive HUD</button>
+      </div>
+      <p id="offlineStatus" class="muted-text">Offline PWA Cache: Ready</p>
+
+      <div class="media-strip">
+        <span>🎵 Audio</span>
+        <div>
+          <button class="btn-mini" id="mediaPrev">⏮️</button>
+          <button class="btn-mini" id="mediaPlay">⏯️</button>
+          <button class="btn-mini" id="mediaNext">⏭️</button>
+        </div>
+        <button id="clearHistoryBtn" class="btn-mini danger">Clear History</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Clean Modal -->
+  <div id="overlayModal" class="modal hidden">
+    <div class="modal-card">
+      <h3 id="modalTitle">Preview</h3>
+      <div id="modalBody"></div>
+      <button id="closeModalBtn" class="btn-primary">Done</button>
+    </div>
+  </div>
+
+  <script src="js/storage.js"></script>
+  <script src="js/bluetooth_sync.js"></script>
+  <script src="js/overlays.js"></script>
+  <script src="js/routing.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
